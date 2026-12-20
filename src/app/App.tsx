@@ -86,20 +86,10 @@ export default function App() {
 
   return (
     <Routes>
-      <Route path="/link" element={<Suspense fallback={<p role="status">Loading sensors…</p>}><PhoneLab/></Suspense>}/>
-      <Route path="/phone" element={<Suspense fallback={<p role="status">Opening cockpit…</p>}>
-            <PhoneDrive
-              themes={themes}
-              audio={audio}
-              gps={gps}
-              prefs={prefs}
-              update={update}
-              onSelectEngine={onSelectEngine}
-              onSavePatch={onSavePatch}
-              onGpsEnabled={setGpsEnabled}
-              userPatches={userPatches}
-            />
-      </Suspense>}/>
+      <Route path="/sensor-test" element={<Suspense fallback={<p role="status">Loading sensors…</p>}><PhoneLab/></Suspense>}/>
+      {["/link","/phone"].map(path=><Route key={path} path={path} element={<Suspense fallback={<p role="status">Opening cockpit…</p>}>
+            <PhoneDrive audio={audio} gps={gps} onGpsEnabled={setGpsEnabled} userPatches={userPatches}/>
+      </Suspense>}/> )}
       {["/", "/drive"].map((path) => (
         <Route
           key={path}

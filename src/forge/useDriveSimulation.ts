@@ -15,15 +15,14 @@ export function useDriveSimulation(
   pedal: number,
   brake: boolean,
   jitter: number,
-  readPhone?:(now:number)=>import("../link/v1/telemetry").Sample|undefined,
 ) {
   const simulation = useRef(createSimulation(config));
   const queuedShift = useRef(0);
-  const latest = useRef({ audio, gps, config, source, mode, pedal, brake, jitter, readPhone });
+  const latest = useRef({ audio, gps, config, source, mode, pedal, brake, jitter });
   const [hud, setHud] = useState(() => createSimulation(config));
   useEffect(() => {
-    latest.current = { audio, gps, config, source, mode, pedal, brake, jitter, readPhone };
-  }, [audio, gps, config, source, mode, pedal, brake, jitter, readPhone]);
+    latest.current = { audio, gps, config, source, mode, pedal, brake, jitter };
+  }, [audio, gps, config, source, mode, pedal, brake, jitter]);
   useEffect(() => {
     simulation.current.gear = Math.min(simulation.current.gear, config.gears);
     simulation.current.rpm = config.idleRpm;
@@ -37,13 +36,12 @@ export function useDriveSimulation(
       previous = performance.now(),
       published = 0;
     const frame = (now: number) => {
-      const { audio, gps, config, source, mode, pedal, brake, jitter, readPhone } = latest.current;
+      const { audio, gps, config, source, mode, pedal, brake, jitter } = latest.current;
       const dt = Math.min(document.visibilityState === "hidden" ? .25 : .05, Math.max(0, (now - previous) / 1000));
       previous = now;
       if (audio.running || source === "gps") {
         // Status encodes wall-callback staleness from useGeolocation (not pos.timestamp).
         const fresh = gps.status === "live";
-        const phone=source==="gps"&&fresh?readPhone?.(now):undefined;
         const previousGear = simulation.current.gear;
         stepSimulation(simulation.current, config, dt, {
           source,
@@ -51,18 +49,18 @@ export function useDriveSimulation(
           pedal,
           brake,
           shift: queuedShift.current,
-          gpsSpeed: fresh ? phone?.speed ?? gps.mph / 2.236936 : null,
+          gpsSpeed: fresh ? gps.mph / 2.236936 : null,
         });
         const state = simulation.current;
         if (state.gear > previousGear) audio.triggerUiCue("upshift");
         if (state.gear < previousGear) audio.triggerUiCue("downshift");
-        const throttle = source === "gps" ? phone?.pedal ?? state.load : pedal;
+        const throttle = source === "gps" ? state.load : pedal;
         if (audio.running) audio.setDriving({
           speed: mphToSpeed(state.speedMps * 2.2369362920544),
           throttle: state.shifting ? throttle * 0.3 : throttle,
-          load: phone?clamp(phone.longitudinal/4,-1,1):state.load,
+          load: state.load,
           rpm: state.rpm + idleWander(now/1000,state.rpm,config.idleRpm,throttle,jitter),
-          acceleration: phone?.longitudinal??state.accel,
+          acceleration: state.accel,
           shifting: state.shifting,
           overrun: state.overrun,
           rpmNorm: clamp(

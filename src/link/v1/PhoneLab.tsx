@@ -91,8 +91,8 @@ export default function PhoneLab(){
   return <main className="phone-lab">
     <small>REVFORGE / COMPANION</small>
     <h1>Drive with your phone</h1>
-    {!active&&<a href="#/phone">Open standalone cockpit</a>}
-    <p>Use the full cockpit and engine library without a second screen. Select Bluetooth in your phone’s audio settings and keep the app visible.</p>
+    {!active&&<a href="#/phone">Open phone audio</a>}
+    <p>Run the sound engine without a second screen. Select Bluetooth in your phone’s audio settings and keep the app visible.</p>
     <h2>Sensor test</h2>
     <p>Check your mount and motion response with the inline six.</p>
     <output>{stats}</output><p role="status">{status}</p>
