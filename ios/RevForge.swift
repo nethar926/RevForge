@@ -1,4 +1,6 @@
 import SwiftUI
+import UIKit
+import Combine
 import AVFoundation
 import AVKit
 import CoreLocation
@@ -22,6 +24,7 @@ final class Player: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var delay = 150.0
     @Published var message = "Connect your speaker, then start sound."
     @Published var marker = false
+    @Published var checking = false
     @Published var moving = false
     private let session = AVAudioSession.sharedInstance()
     private let location = CLLocationManager()
@@ -122,6 +125,7 @@ final class Player: NSObject, ObservableObject, CLLocationManagerDelegate {
         playing = false
         clock?.invalidate()
         markerTask?.cancel()
+        checking = false
         marker = false
         motion.stopDeviceMotionUpdates()
         location.stopUpdatingLocation()
@@ -188,14 +192,16 @@ final class Player: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     func ping() {
-        guard let voice, !moving else { return }
+        guard let voice, !moving, !checking else { return }
         markerTask?.cancel()
+        checking = false
         marker = false
+        checking = true
         RFClick(voice.motor)
         let work = DispatchWorkItem { [weak self] in
             self?.marker = true
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            DispatchQueue.main.asyncAfter(deadline: .now()+0.16) { self?.marker = false }
+            DispatchQueue.main.asyncAfter(deadline: .now()+0.16) { self?.marker = false; self?.checking = false }
         }
         markerTask = work
         DispatchQueue.main.asyncAfter(deadline: .now()+Double(lead)/1000, execute: work)
@@ -263,6 +269,7 @@ struct RevForgeApp: App {
                             Label("Play sync click",systemImage: audio.marker ? "circle.fill" : "circle")
                                 .frame(minHeight: 48)
                         }
+                        .disabled(audio.checking)
                         Button("Re-zero mount",action: audio.resetMount).frame(minHeight: 48)
                     } header: { Text("Parked calibration") } footer: {
                         Text("Start at low volume. Compare the click with the tap and circle. If the click comes later, increase the manual delay. If it comes first, decrease it. The estimate is approximate.")
