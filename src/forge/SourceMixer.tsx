@@ -1,3 +1,4 @@
+import {ComponentMixer} from "./ComponentMixer";
 import {CarSoundMap} from './CarSoundMap';
 import {useState} from 'react';
 import {SOUND_SOURCES} from './soundSources';
@@ -10,7 +11,8 @@ export function SourceMixer({patch,onChange}:{patch:EnginePatch;onChange:(p:Engi
  const update=(next:SoundLayer[])=>onChange({...patch,layers:next});
  const change=(id:string,changes:Partial<SoundLayer>)=>update(layers.map(l=>l.id===id?{...l,...changes}:l));
  const add=()=>{const p=SOUND_SOURCES.find(p=>p.id===source);if(p&&layers.length<8){const id=crypto.randomUUID();setSelected(id);update([...layers,{id,name:p.name,patch:{...structuredClone(p),layers:[]},level:.4,pitch:1,pan:(layers.length%3-1)*.5,depth:layers.length%2?.55:-.55,cutoff:12000,response:'load',muted:false,solo:false}]);}};
- return <section className="source-mixer"><h3>EngineForge · Component garage</h3><p>Start with your main voice, then add up to eight independent engine sources. Each follows your driving. Shape individual roar, spool and engine elements inside each layer. Save the voice below to keep the whole mix.</p>
+ if(patch.kind==="ice"&&patch.components)return <section className="source-mixer"><ComponentMixer patch={patch} onChange={onChange}/></section>;
+ return <section className="source-mixer">{patch.kind==="ice"&&<ComponentMixer patch={patch} onChange={onChange}/>}<h3>EngineForge · Component garage</h3><p>Start with your main voice, then add up to eight independent engine sources. Each follows your driving. Shape individual roar, spool and engine elements inside each layer. Save the voice below to keep the whole mix.</p>
  <CarSoundMap layers={layers} selected={selected} onSelect={setSelected} mainPan={Number(patch.params.mainPan??0)} mainDepth={Number(patch.params.mainDepth??0)} onMove={(id,pan,depth)=>id==='main'?onChange({...patch,params:{...patch.params,mainPan:pan,mainDepth:depth}}):change(id,{pan,depth})}/>
  {selected==='main'&&<div className="main-position-controls"><h4>Main engine position</h4>{(['mainPan','mainDepth'] as const).map(k=><label key={k}>{k==='mainPan'?'Balance · left / right':'Fade · simulated front / rear'}<input aria-label={k==='mainPan'?'Main balance':'Main spatial fade'} type="range" min="-1" max="1" step=".01" value={Number(patch.params[k]??0)} onChange={e=>onChange({...patch,params:{...patch.params,[k]:Number(e.target.value)}})}/></label>)}</div>}
  <label>Main voice level · {Number(patch.params.mainLayerLevel??1).toFixed(2)}<input aria-label="Main voice level" type="range" min="0" max="1" step=".01" value={Number(patch.params.mainLayerLevel??1)} onChange={e=>onChange({...patch,params:{...patch.params,mainLayerLevel:Number(e.target.value)}})}/></label>

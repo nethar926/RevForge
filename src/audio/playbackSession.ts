@@ -175,7 +175,12 @@ export function createMasterBus(ctx: BaseAudioContext, opts: { connect?: boolean
   } catch {
     ceiling = null;
   }
-  let node: AudioNode = sum;
+  const guard=ctx.createBiquadFilter();
+  guard.type='highpass';
+  guard.frequency.value=28;
+  guard.Q.value=-3.0103;
+  sum.connect(guard);
+  let node: AudioNode = guard;
   if (limiter && trim) {
     node.connect(limiter);
     limiter.connect(trim);
@@ -242,7 +247,7 @@ export function createMasterBus(ctx: BaseAudioContext, opts: { connect?: boolean
       return Math.max(0, Math.min(1, g.value));
     },
     dispose() {
-      for (const n of [input, fade, sum, auxInput, limiter, trim, ceiling, output]) {
+      for (const n of [input, fade, sum, auxInput, guard, limiter, trim, ceiling, output]) {
         try {
           n?.disconnect();
         } catch {

@@ -1,9 +1,3 @@
-/**
- * Drive Dynamics idle band — consumed by EngineSynth from localStorage
- * (see docs/visual-dynamics-prefs.md). Frontend may also call setIdleBand().
- */
-import { storageKey } from '../lib/storageKey';
-
 export interface IdleBand {
   rpmMin: number;
   rpmMax: number;
@@ -12,11 +6,6 @@ export interface IdleBand {
 export const DEFAULT_IDLE_RPM_MIN = 700;
 export const DEFAULT_IDLE_RPM_MAX = 900;
 
-const MIRROR_MIN = storageKey('revforge.dynamics.idleRpmMin');
-const MIRROR_MAX = storageKey('revforge.dynamics.idleRpmMax');
-const UI_BLOB = storageKey('drivesynth.ui.v1');
-
-/** Re-read localStorage at most this often (setDriving is high-rate). */
 export const IDLE_PREF_REFRESH_MS = 400;
 
 export function clampIdleBand(rpmMin: number, rpmMax: number): IdleBand {
@@ -47,43 +36,9 @@ export function iceFiringHzFromRpm(engineRpm: number, cylinders: number): number
   return (engineRpm * cyl) / 120;
 }
 
-function readNumber(raw: string | null | undefined): number | undefined {
-  if (raw == null || raw === '') return undefined;
-  const n = Number(raw);
-  return Number.isFinite(n) ? n : undefined;
-}
-
-/**
- * SSR / no-window → defaults. Prefers dedicated mirrors; falls back to ui blob.
- */
-export function readIdleBandFromStorage(): IdleBand {
-  try {
-    if (typeof localStorage === 'undefined') return { ...DEFAULT_IDLE_BAND };
-
-    let min = readNumber(localStorage.getItem(MIRROR_MIN));
-    let max = readNumber(localStorage.getItem(MIRROR_MAX));
-
-    if (min === undefined || max === undefined) {
-      const blob = localStorage.getItem(UI_BLOB);
-      if (blob) {
-        try {
-          const parsed = JSON.parse(blob) as { idleRpmMin?: unknown; idleRpmMax?: unknown };
-          if (min === undefined) min = readNumber(String(parsed.idleRpmMin ?? ''));
-          if (max === undefined) max = readNumber(String(parsed.idleRpmMax ?? ''));
-        } catch {
-          /* ignore bad blob */
-        }
-      }
-    }
-
-    return clampIdleBand(
-      min ?? DEFAULT_IDLE_RPM_MIN,
-      max ?? DEFAULT_IDLE_RPM_MAX,
-    );
-  } catch {
-    return { ...DEFAULT_IDLE_BAND };
-  }
-}
+let reader:()=>IdleBand=()=>({...DEFAULT_IDLE_BAND});
+export function supplyIdleBand(read:()=>IdleBand){reader=read}
+export function readIdleBandFromStorage():IdleBand{return reader()}
 
 /**
  * How strongly we are in the "true idle" region (speed≈0, throttle low).

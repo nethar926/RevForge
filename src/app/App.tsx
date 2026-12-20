@@ -1,3 +1,5 @@
+import {lazy,Suspense} from "react";
+const PhoneLab=lazy(()=>import("../link/v1/PhoneLab"));
 import { useCallback, useEffect, useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "../components/AppShell";
@@ -83,6 +85,7 @@ export default function App() {
 
   return (
     <Routes>
+      <Route path="/link" element={<Suspense fallback={<p role="status">Loading sensors…</p>}><PhoneLab/></Suspense>}/>
       {["/", "/drive"].map((path) => (
         <Route
           key={path}

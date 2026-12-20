@@ -1,6 +1,6 @@
 /**
  * Render Engines Preview WAVs via OfflineAudioContext.
- * Approximate current pack topologies (~3.5s parked-rev → accel).
+ * Render the live engine graph (~3.5s parked-rev → accel).
  * Run: node scripts/render-snippets.mjs
  * Permanent: refresh on every audio tip before ship.
  */
@@ -113,15 +113,19 @@ async function renderChronoCoupePreview() {
   return buf;
 }
 
-async function renderPack(id, buildFn, renderFn) {
+async function renderPack(id, _buildFn, renderFn) {
   // Packs with a dedicated offline renderer (real worklet + shared voice chain)
   if (renderFn) return bufferToWav(await renderFn());
-  const ctx = new OfflineAudioContext(2, Math.ceil(SR * DUR), SR);
-  const master = ctx.createGain();
-  master.gain.value = 0.85;
-  master.connect(ctx.destination);
-  buildFn(ctx, master);
-  const rendered = await ctx.startRendering();
+  const {renderLive}=await import('./live-render.mjs');
+  const rendered=await renderLive(id,t=>{
+    const d=driveAt(t);
+    if(t>2.9)return {speed:.82-(t-2.9)*.22,throttle:0,load:-.55,acceleration:-2};
+    return {...d,load:d.throttle,acceleration:d.speed>.03?2:0};
+  },DUR,{sampleRate:SR,seed:id});
+  for(let i=0;i<rendered.numberOfChannels;i++){
+    const ch=rendered.getChannelData(i);
+    for(let j=0;j<2205;j++)ch[ch.length-1-j]*=j/2205;
+  }
   return bufferToWav(rendered);
 }
 

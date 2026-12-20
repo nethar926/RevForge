@@ -92,6 +92,7 @@ export function useAudioEngine(
 
   /** Engines feed the master bus (fade + limiter), never ctx.destination directly. */
   const routeToMaster = (eng: EngineSynth) => {
+    try {eng.setUpshiftSfxEnabled(localStorage.getItem(storageKey("ds-upshift-sfx"))==="1")} catch { /* private mode */ }
     const master = masterRef.current;
     if (!master) return;
     try {

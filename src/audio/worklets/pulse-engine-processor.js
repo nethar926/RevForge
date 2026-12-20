@@ -236,21 +236,10 @@ class PulseEngineProcessor extends AudioWorkletProcessor {
     if (family === 4) {
       const chambers = Math.max(2, Math.min(4, Math.round(chambersPerRotor) || 3));
       const rot = Math.max(1, Math.min(2, Math.round(rotors) || 1));
-      const step = 360 / chambers;
-      const rotorOff = rot === 2 ? step * 0.5 : 0;
-      const raw = [];
-      for (let r = 0; r < rot; r++) {
-        for (let c = 0; c < chambers; c++) {
-          let deg = c * step + r * rotorOff;
-          while (deg >= 360) deg -= 360;
-          raw.push({ deg, bank: r & 1 });
-        }
-      }
-      raw.sort((a, b) => a.deg - b.deg);
-      n = raw.length;
-      for (let i = 0; i < n; i++) {
-        this._evtDeg[i] = raw[i].deg;
-        this._evtBank[i] = raw[i].bank;
+      n = chambers * rot;
+      for (let i=0;i<n;i++) {
+        this._evtDeg[i] = i * 360 / n;
+        this._evtBank[i] = i % rot;
       }
       this._cycleDeg = 360;
     } else if (family === 1) {
@@ -542,7 +531,7 @@ class PulseEngineProcessor extends AudioWorkletProcessor {
             amp *= 1 + (Math.random() * 2 - 1) * 0.3 * lope + 0.22 * lope * Math.sin(this._huntPhase);
             if (Math.random() < 0.07 * lope) amp *= 0.3;
           }
-          this._spawnPulse(bank, amp, pulseSamples);
+          this._spawnPulse(bank, amp, pulseSamples * (1 - .18 * thr * thr) * (1 + .08 * (this._slotW[slot & 7] - 1)));
         }
 
         this._armNextEvent(jit, rough);

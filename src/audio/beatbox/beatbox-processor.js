@@ -67,7 +67,8 @@ class Pipe {
   run(x, g, damp) {
     const j = (this.i + 1) % this.buf.length;
     this.lp += damp * (this.buf[j] - this.lp);
-    const y = x + g * this.lp;
+    const hot = this.lp;
+    const y = x + g * hot * (1 + .018 * hot) / (1 + .045 * Math.abs(hot));
     this.buf[this.i] = y;
     this.i = j;
     return y;
@@ -87,6 +88,7 @@ class BeatboxProcessor extends AudioWorkletProcessor {
     return [
       P('rpm', 0, 0, 12000),
       P('throttle', 0, 0, 1),
+      P('shifting', 0, 0, 1),
       P('speed', 0, 0, 400),
       P('drive', 0.7, 0, 1),
       P('tone', 0.5, 0, 1),
@@ -261,8 +263,32 @@ class BeatboxProcessor extends AudioWorkletProcessor {
     this.limAtt = 1 - Math.exp(-1 / (0.00025 * sr)); // ~6 time constants inside the look-ahead, so sharp bangs are caught
     this.peakHold = 0; this.peakAge = 0;
 
+    // Fixed stereo coefficients and front/rear distance per strip.
+    this.mix = new Float32Array(33);
+    this.target = new Float32Array(33);
+    this.signal = new Float64Array(11);
+    this.shade = new Float64Array(11);
+    this.mask = 0;
+    this.mixK = 1 - Math.exp(-1 / (.015 * sr));
+    this.gulp = new Biquad().set('bp', 265, 3, sr);
+    this.bark = new Biquad().set('bp', 710, 1.6, sr);
+    this.sub = new Biquad().set('bp', 60, 1.3, sr);
+    this.popPipe = new Pipe(ms(pp.lenMsA));
+    this.gearPh = this.rotorPh = this.shiftLeft = this.catchLeft = 0;
+    this.shiftHeld = false;
+    this.wasRunning = false;
+    for (let k=0;k<11;k++) {
+      this.mix[k*3] = this.mix[k*3+1] = k===4 || k===9 ? 0 : 1;
+    }
+    this.mix[5] = -.65;
+    this.target.set(this.mix);
     this.port.onmessage = (e) => {
       const d = e.data || {};
+      if (d.type === 'mix-v1' && d.values?.length === 33) {
+        this.mask = d.mask & 4095;
+        for(let k=0;k<33;k++) this.target[k] = Number.isFinite(d.values[k]) ? clip(d.values[k],-1,3) : 0;
+        if(!this.wasRunning && this.s.level === 0) this.mix.set(this.target);
+      }
       if (d.type === 'stats') this.port.postMessage({ type: 'stats', pops: this.pops, bursts: this.g.bursts });
     };
   }
@@ -320,6 +346,7 @@ class BeatboxProcessor extends AudioWorkletProcessor {
     const chr = s.tone;
     if (e.type === 0) {
       const c = e.cyl;
+      if (this.mask & (1 << c)) return;
       if (c === 0) this.cycleGain = 1 + (this.rand() - 0.5) * sp.cycleVar * (0.4 + 1.2 * chr) * (1 - 0.6 * rn);
       const L = s.load;
       const idleish = clip(1 - (s.rpm - idle) / (idle * 1.6)) * clip(1 - L * 2);
@@ -328,7 +355,7 @@ class BeatboxProcessor extends AudioWorkletProcessor {
       let A = (0.3 + 0.7 * (0.55 * s.thrC + 0.45 * L)) * (1 - 0.6 * this.offK);
       const imb = sp.imbalance * (0.35 + 1.3 * chr) * (1 - 0.65 * rn);
       A *= 1 + this.cylDev[c] * imb;
-      A *= this.cycleGain;
+      A *= this.cycleGain * (this.shiftLeft > .025 ? .18 : 1);
       // big-overlap cam: rich / lean side of the cycle hunt
       if (this.lopeNow) A *= 1 + 0.45 * this.lopeNow;
       const jit = sp.ampJitter * (0.5 + chr) * (1 - 0.5 * rn);
@@ -431,9 +458,11 @@ class BeatboxProcessor extends AudioWorkletProcessor {
     const outR = outputs[0][1] || null;
     const n = outL.length;
     const sr = this.sr, sp = this.sp, s = this.s;
-    const pv = (k) => parameters[k][0];
-    const tRpm = clip(pv('rpm'), 0, 12000), tThr = clip(pv('throttle')), tSpd = pv('speed');
-    const tDrv = clip(pv('drive')), tTone = clip(pv('tone')), tPops = clip(pv('pops')), tLvl = clip(pv('level'), 0, 4);
+    const shift = parameters.shifting[0] > .5;
+    if (shift && !this.shiftHeld) this.shiftLeft = .125;
+    this.shiftHeld = shift;
+    const tRpm = clip(parameters.rpm[0], 0, 12000), tThr = clip(parameters.throttle[0]), tSpd = parameters.speed[0];
+    const tDrv = clip(parameters.drive[0]), tTone = clip(parameters.tone[0]), tPops = clip(parameters.pops[0]), tLvl = clip(parameters.level[0], 0, 4);
     this.blockUpdate(n);
     const kF = this.kFast, kS = this.kSlow;
     const red = sp.redline, idle = sp.idleRpm;
@@ -521,7 +550,7 @@ class BeatboxProcessor extends AudioWorkletProcessor {
         const att = age < this.vAtt[v] ? age / this.vAtt[v] : 1;
         const nz = this.vNa[v] * this.vNe[v] * att * (this.rand() * 2 - 1);
         if (this.vPop[v]) { popP += p; popN += nz; }
-        if (this.vBank[v]) { exB += p; nzB += nz; } else { exA += p; nzA += nz; }
+        else if (this.vBank[v]) { exB += p; nzB += nz; } else { exA += p; nzA += nz; }
         if (age >= this.vAtt[v]) this.vNe[v] *= this.vDn[v];
         age += 1;
         this.vAge[v] = age > this.vTn[v] * 14 && this.vNe[v] < 1e-4 ? 1e9 : age;
@@ -549,7 +578,7 @@ class BeatboxProcessor extends AudioWorkletProcessor {
         mt *= 0.5 + 0.8 * s.tone;
         ya += mt; yb += mt;
       }
-      // afterfire bangs happen at the pipe exit: broadband crack + body thump bypass the muffler
+      let afterfire = this.popPipe.run(popP + popN * .6, fbA, damp);
       if (popP !== 0 || popN !== 0 || this.popTail > 0 || this.thA > 1e-5 || this.snA > 1e-5) {
         let bang = 0;
         if (this.thA > 1e-5) {
@@ -564,7 +593,7 @@ class BeatboxProcessor extends AudioWorkletProcessor {
         } else { this.snA = 0; this.crackHp.run(this.crackBp.run(0)); }
         const ring = this.popRing.run(bang) * 0.6;
         const crack = bang * 1.3 + ring + this.thumpLp.run(popP) * 0.5 + popN * 0.3;
-        ya += crack; yb += crack;
+        afterfire += crack;
         this.popTail = popP !== 0 || popN !== 0 ? 2048 : this.popTail - 1;
       }
       ya = this.radA.run(ya);
@@ -638,23 +667,63 @@ class BeatboxProcessor extends AudioWorkletProcessor {
         body = this.bodyLp.run(body) * sp.body.gain * Math.min(2.5, this.pEnv * 3.2) * (0.6 + 0.4 * L) * (1 - 0.4 * this.offK) * (0.7 + 0.5 * s.drv) * clip(rpm / 250);
       }
       // ── mix ──
-      const center = body + intake + ticks + mechS + tb;
-      let l = (ya * (1 + width) + yb * (1 - width)) * 0.5 * sp.exGain + center;
-      let r = (yb * (1 + width) + ya * (1 - width)) * 0.5 * sp.exGain + center;
+      const sig = this.signal;
+      const tip = clip((s.thr - L) * 3);
+      const direct = exA + exB;
+      sig[0] = body + direct * .065 + this.bark.run(direct) * (.06 + .23 * tip);
+      sig[1] = intake + this.gulp.run(wn) * tip * (1-rn) * .38;
+      sig[2] = (ya + yb) * .5 * sp.exGain;
+      sig[3] = tb;
+      this.rotorPh = (this.rotorPh + rpm * 10 / (60 * sr)) % 1;
+      const rotor = TWO_PI * this.rotorPh;
+      sig[4] = .055 * L * L * (Math.sin(rotor) + .32 * Math.sin(2*rotor));
+      sig[5] = ticks + mechS;
+      this.gearPh = (this.gearPh + s.speed * 22 / (7.2 * sr)) % 1;
+      sig[6] = .016 * clip(s.speed/12) * (.25+L) * Math.sin(TWO_PI*this.gearPh);
+      if (this.shiftLeft > 0) {
+        const t = .125 - this.shiftLeft;
+        sig[6] += .3 * Math.exp(-45*t) * Math.sin(TWO_PI*87*t);
+        this.shiftLeft -= 1/sr;
+      }
+      sig[7] = afterfire * sp.exGain;
+      sig[8] = this.boomL.run(sig[2]+body) * this.boomAmt;
+      sig[9] = this.sub.run(sig[2]+body) * .58;
+      const running = tLvl > .01;
+      if (running !== this.wasRunning) {
+        this.wasRunning = running;
+        this.catchLeft = running ? .66 : .22;
+      }
+      sig[10] = 0;
+      if (this.catchLeft > 0) {
+        const t = (running ? .66 : .22) - this.catchLeft;
+        const stroke = Math.max(0,Math.sin(TWO_PI*(6*t+3*t*t)));
+        sig[10] = (.18 * stroke**4 * Math.sin(TWO_PI*(51*t+26*t*t)) +
+          (running ? .027*Math.sin(TWO_PI*(740*t+320*t*t)) : 0)) * clip(this.catchLeft*12);
+        this.catchLeft -= 1/sr;
+      }
+      let l = 0, r = 0;
+      for (let k=0;k<11;k++) {
+        const j = 3*k, m = this.mix;
+        for(let h=j;h<j+3;h++) m[h] += (this.target[h]-m[h])*this.mixK;
+        this.shade[k] += .27 * (sig[k]-this.shade[k]);
+        const x = sig[k] + .38*m[j+2]*(this.shade[k]-sig[k]);
+        const side = k===2 ? (ya-yb)*width*.5*sp.exGain : 0;
+        l += (x+side)*m[j]; r += (x-side)*m[j+1];
+      }
       // two short body reflections (decorrelation / space)
       const r1 = this.refl1.run(l), r2 = this.refl2.run(r);
       this.reflLp1 += 0.3 * (r1 - this.reflLp1); this.reflLp2 += 0.3 * (r2 - this.reflLp2);
       l += this.reflLp2 * this.reflAmt; r += this.reflLp1 * this.reflAmt;
       const gain = s.level * trim * Math.pow(10, (-9 + 9 * s.drv) / 20);
-      l = this.cabL.run(l + this.boomL.run(l) * this.boomAmt);
-      r = this.cabR.run(r + this.boomR.run(r) * this.boomAmt);
+      l = this.cabL.run(l);
+      r = this.cabR.run(r);
       l = this.dcL1.run(l) * gain;
       r = this.dcR1.run(r) * gain;
 
-      // ── look-ahead limiter (−1 dBFS) ──
+      // ── look-ahead limiter (−3 dBFS) ──
       const pk = Math.max(Math.abs(l), Math.abs(r));
       if (pk >= this.peakHold || this.peakAge > this.laN) { this.peakHold = pk; this.peakAge = 0; } else this.peakAge++;
-      const ceil = 0.89;
+      const ceil = 0.707946;
       const want = this.peakHold > ceil ? ceil / this.peakHold : 1;
       this.limG += (want - this.limG) * (want < this.limG ? this.limAtt : this.limRel);
       const j = this.laI;
@@ -665,8 +734,8 @@ class BeatboxProcessor extends AudioWorkletProcessor {
       // final safety: soft clip only above the ceiling
       if (ol > ceil) ol = ceil + (1 - ceil) * Math.tanh((ol - ceil) / (1 - ceil)); else if (ol < -ceil) ol = -ceil - (1 - ceil) * Math.tanh((-ol - ceil) / (1 - ceil));
       if (orr > ceil) orr = ceil + (1 - ceil) * Math.tanh((orr - ceil) / (1 - ceil)); else if (orr < -ceil) orr = -ceil - (1 - ceil) * Math.tanh((-orr - ceil) / (1 - ceil));
-      outL[i] = ol;
-      if (outR) outR[i] = orr;
+      outL[i] = clip(ol,-.89125,.89125);
+      if (outR) outR[i] = clip(orr,-.89125,.89125);
     }
     for (let c = 2; c < outputs[0].length; c++) outputs[0][c].set(outL);
     return true;

@@ -1320,3 +1320,4 @@ textarea {
 
 /* HIG: every slider gets a 44pt hit area (min-height beats any fixed height). */
 input[type="range"] { min-height: 44px !important; }
+.component-engine :is(button,select,input){min-height:48px;min-width:48px}.component-engine label{display:grid;gap:6px;margin:12px 0}.component-engine fieldset{min-width:0}

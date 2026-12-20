@@ -61,7 +61,7 @@ import {
   shutoffDuration,
 } from './engineStartShutdown';
 import { applyIonTwinLayersToParams } from './ionTwinLayers';
-import { storageKey } from '../lib/storageKey';
+
 import { createOverrunBurstState, gatedCrackle, stepOverrunBurst } from './overrunBurst';
 import pulseWorkletUrl from './worklets/pulse-engine-processor.js?url';
 import {
@@ -105,6 +105,8 @@ interface GraphHandles {
   pulseGainOut?: GainNode;
   iceMode?: 'worklet' | 'osc';
   // EV
+  pwm?: OscillatorNode[];
+  pwmGain?: GainNode;
   whine1?: OscillatorNode;
   whine2?: OscillatorNode;
   whine3?: OscillatorNode;
@@ -273,6 +275,7 @@ export class EngineSynthImpl implements EngineSynth {
   /** Ion Twin flyby attack envelope (rpm/throttle jump) */
   private scifiFlyby = 0;
   private scifiPrevRpm = 0;
+  private scifiAccel=0;
   private scifiPrevThr = 0;
   /** Ion Twin spool inertia on motor rate + howl (1-pole lag) */
   private ionSpoolLag = 0;
@@ -354,7 +357,7 @@ export class EngineSynthImpl implements EngineSynth {
 
     this.g = this.buildGraph(initial.kind, initial.topology);
     this.applyAllParams();
-    this.upshiftSfxEnabled = readUpshiftSfxPref();
+
     this.idleBand = readIdleBandFromStorage();
     this.lastIdlePrefMs =
       typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -580,7 +583,7 @@ export class EngineSynthImpl implements EngineSynth {
 
   setUpshiftSfxEnabled(enabled: boolean): void {
     this.upshiftSfxEnabled = !!enabled;
-    writeUpshiftSfxPref(this.upshiftSfxEnabled);
+
   }
 
   getUpshiftSfxEnabled(): boolean {
@@ -1351,6 +1354,19 @@ export class EngineSynthImpl implements EngineSynth {
     g.noiseSrc!.connect(buzzFilt);
     buzzFilt.connect(buzzGain);
     buzzGain.connect(muffler);
+    const pwmGain = ctx.createGain();
+    pwmGain.gain.value = 0;
+    pwmGain.connect(muffler);
+    g.pwmGain = pwmGain;
+    g.pwm = [-1,0,1].map(order=>{
+      const osc=ctx.createOscillator();
+      const tap=ctx.createGain();
+      tap.gain.value=order===0?.35:.65;
+      osc.frequency.value=6400;
+      osc.connect(tap).connect(pwmGain);
+      osc.start();
+      return osc;
+    });
 
     // Gear mesh bed (climb / general)
     const meshFilt = ctx.createBiquadFilter();
@@ -2084,6 +2100,7 @@ export class EngineSynthImpl implements EngineSynth {
   private teardownGraph(): void {
     this.scifiFlyby = 0;
     this.scifiPrevRpm = 0;
+    this.scifiAccel=0;
     this.scifiPrevThr = 0;
     this.ionSpoolLag = 0;
     this.ionSurge = 0;
@@ -2104,6 +2121,7 @@ export class EngineSynthImpl implements EngineSynth {
     stopOsc(g.sub);
     stopOsc(g.pulseLfo);
     stopOsc(g.unevenLfo);
+    g.pwm?.forEach(o=>stopOsc(o));
     stopOsc(g.whine1);
     stopOsc(g.whine2);
     stopOsc(g.whine3);
@@ -2962,10 +2980,15 @@ export class EngineSynthImpl implements EngineSynth {
       smooth(g.muffler.frequency, lerp(2500, 9000, 1 - muff) + this.liveJit.filt * 60, tc, ctx);
     }
 
+    const torque=clamp(Math.abs(d.load??thr));
+    const carrier=Math.min(ctx.sampleRate*.36,6400+40*torque);
+    const electrical=Math.min(1100,rpmNorm*960);
+    g.pwm?.forEach((o,i)=>smooth(o.frequency,carrier+(i-1)*electrical,tc,ctx));
+    if(g.pwmGain)smooth(g.pwmGain.gain,.009*Number(p.inverterBuzz??.4)*torque,tc,ctx);
     // Gear mesh (climb pack emphasizes)
     const meshAmt = Number(p.gearMesh ?? (topo === 'ev-inverter-climb' ? 0.55 : 0.15));
     if (g.meshFilt) {
-      smooth(g.meshFilt.frequency, 700 + rpmNorm * 1800 + thr * 600, tc, ctx);
+      smooth(g.meshFilt.frequency, Math.max(32,22*d.speed*53.6448/2.05), tc, ctx);
     }
     if (g.meshGain) {
       const mesh =
@@ -2979,7 +3002,7 @@ export class EngineSynthImpl implements EngineSynth {
     const regenAmt = Number(p.regenHowl ?? (topo === 'ev-regen-howl' ? 0.78 : 0.15));
     const dThr = this.prevThrottle - thrRaw;
     const decel = d.speed > 0.18 && (dThr > 0.01 || thrRaw < 0.22);
-    const regenGate =
+    const regenGate = d.load!==undefined ? clamp(-d.load*1.6)*clamp(d.speed*4) :
       topo === 'ev-regen-howl'
         ? clamp(d.speed * 1.1) * (decel ? 1 : clamp(0.15 + (1 - thrRaw) * 0.35))
         : clamp(d.speed * 0.5) * (decel ? 0.55 : 0);
@@ -2996,7 +3019,7 @@ export class EngineSynthImpl implements EngineSynth {
     const dual = Number(p.dualBeat ?? (topo === 'ev-dual-motor' ? 0.68 : 0));
     const roar = Number(p.motorRoar ?? (topo === 'ev-dual-motor' ? 0.72 : 0.12));
     if (g.dualWhineR) {
-      smooth(g.dualWhineR.frequency, fund * (1.02 + dual * 0.04) * (1 - det * 0.001), tc, ctx);
+      smooth(g.dualWhineR.frequency, fund * (1.002 + dual * torque * 0.018) * (1 - det * 0.001), tc, ctx);
       g.dualWhineR.detune.value = 8 + det * 0.8 + dual * 18;
     }
     if (g.dualWhineGainR) {
@@ -3229,7 +3252,10 @@ export class EngineSynthImpl implements EngineSynth {
     // Surge gesture (rising CF) on throttle/rpm jump — ref-D DNA
     const rpmJump = Math.max(0, rpmNorm - this.scifiPrevRpm);
     const thrJump = Math.max(0, thrRaw - this.scifiPrevThr);
-    const jump = Math.min(1.2, rpmJump * 10 + thrJump * 5.5);
+    const accel=d.acceleration??0;
+    const impulse=clamp(Math.abs(accel-this.scifiAccel)*.38);
+    this.scifiAccel=accel;
+    const jump = Math.min(1.2, rpmJump * 10 + thrJump * 5.5 + impulse);
     this.scifiFlyby = Math.max(this.scifiFlyby * Math.exp(-tc * 9), jump);
     this.ionSurge = Math.max(this.ionSurge * Math.exp(-tc * 5.5), jump * 0.85);
     this.scifiPrevRpm = rpmNorm;
@@ -3267,7 +3293,7 @@ export class EngineSynthImpl implements EngineSynth {
     const surgeAmt = surge * surgeMix;
     const pulse = Number(p.pulseRate ?? 0.38);
     const res = Number(p.resonance ?? p.formantQ ?? 0.62);
-    const spread = Number(p.formantSpread ?? 0.55);
+    const spread = clamp(Number(p.formantSpread ?? 0.55)+.22*surgeAmt);
     const formantShift = Number(p.formantShift ?? 0.5);
     const phraseRateK = Number(p.phraseRate ?? 0.28);
     const phraseDepthK = Number(p.phraseDepth ?? 0.18);
@@ -3304,13 +3330,13 @@ export class EngineSynthImpl implements EngineSynth {
     }
 
     // Quiet triangle support under motors
-    if (g.carrier1) smooth(g.carrier1.frequency, fund * 0.92, tc, ctx);
+    if (g.carrier1) smooth(g.carrier1.frequency, Math.max(55,Math.min(140,fund*.81)), tc, ctx);
     if (g.carrier2) smooth(g.carrier2.frequency, fund * (0.92 + detune * 0.08), tc, ctx);
     if (g.carrier3) smooth(g.carrier3.frequency, fund * 1.45, tc, ctx);
     if (g.carrierGain) {
       smooth(
         g.carrierGain.gain,
-        motorLead * motorMix * (0.04 + (1 - open) * 0.06) * (0.5 + thr * 0.2),
+        motorLead * motorMix * (0.07 + (1 - open) * 0.075) * (0.5 + thr * 0.2),
         tc,
         ctx,
       );
@@ -3578,27 +3604,6 @@ export class EngineSynthImpl implements EngineSynth {
   }
 
 
-}
-
-const UPSHIFT_SFX_KEY = storageKey('ds-upshift-sfx');
-
-function readUpshiftSfxPref(): boolean {
-  try {
-    if (typeof localStorage === 'undefined') return false;
-    return localStorage.getItem(UPSHIFT_SFX_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function writeUpshiftSfxPref(enabled: boolean): void {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    if (enabled) localStorage.setItem(UPSHIFT_SFX_KEY, '1');
-    else localStorage.removeItem(UPSHIFT_SFX_KEY);
-  } catch {
-    /* ignore quota / private mode */
-  }
 }
 
 export function createEngineSynth(ctx: AudioContext, patch?: EnginePatch): EngineSynth {

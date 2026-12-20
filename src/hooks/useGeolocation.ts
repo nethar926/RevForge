@@ -71,7 +71,9 @@ export function useGeolocation(enabled: boolean) {
       deviceTimestamp: null,
       errorMessage: undefined,
     }));
-    watchId.current = navigator.geolocation.watchPosition(
+    const watch=()=>{
+      if(request!==generation.current)return;
+      watchId.current = navigator.geolocation.watchPosition(
       (pos) => {
         if (request !== generation.current) return;
         const wallNow = Date.now();
@@ -126,6 +128,8 @@ export function useGeolocation(enabled: boolean) {
       },
       { enableHighAccuracy: true, maximumAge: 500, timeout: 8000 },
     );
+    };
+    navigator.geolocation.getCurrentPosition(watch,watch,{enableHighAccuracy:true,maximumAge:500,timeout:3000});
   }, [stop]);
   useEffect(() => {
     if (enabled) start();

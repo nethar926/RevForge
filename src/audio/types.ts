@@ -290,6 +290,7 @@ export interface IonTwinLayerConfig {
 }
 
 export interface EnginePatch {
+  components?:import('./beatbox/components').ComponentMix & {engine:import('./beatbox/engines').BeatboxEngineId};
   version: 0;
   id: EngineId;
   name: string;

@@ -1,0 +1,6 @@
+.phone-lab{box-sizing:border-box;max-width:520px;height:100dvh;overflow:auto;margin:auto;background:#12161b;color:#fafafa;padding:max(32px,env(safe-area-inset-top)) 24px max(32px,env(safe-area-inset-bottom));font:17px/1.45 system-ui}
+.phone-lab small,.phone-lab a{color:#90e7de;letter-spacing:.06em}
+.phone-lab output{display:block;font:600 24px/1.8 ui-monospace,monospace;color:#ffcc79}
+.phone-lab button,.phone-lab a{display:flex;align-items:center;justify-content:center;min-height:56px;width:100%;margin:12px 0;border-radius:10px;font:600 17px system-ui}
+.phone-lab button{background:#303842;color:white;border:1px solid #8797a6}
+.phone-lab button:first-of-type{background:#90e7de;color:#0f1920}

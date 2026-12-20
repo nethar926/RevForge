@@ -1,3 +1,4 @@
+import {targets,type ComponentMix} from './components.ts';
 /**
  * Beat Box: six original procedural ICE engine voices for RevForge (Web Audio, AudioWorklet).
  *
@@ -30,6 +31,7 @@ export type { TestDrive, TestDriveOptions, TestDriveState } from './testDrive.ts
 export const BEATBOX_PROCESSOR = 'beatbox-processor';
 
 export interface BeatboxUpdate {
+  shifting?:boolean;
   /** Engine speed, rpm (0 = stopped, clamped to 0..12000). */
   rpm?: number;
   /** Throttle / load 0..1. */
@@ -44,6 +46,7 @@ export interface BeatboxSetEngineOptions {
 }
 
 export interface BeatboxEngine {
+  setMix(mix:ComponentMix):void;
   /** Current engine id (the latest swap target once its voice is built). */
   readonly id: BeatboxEngineId;
   readonly info: BeatboxEngineInfo;
@@ -78,6 +81,7 @@ export interface BeatboxEngine {
 }
 
 export interface BeatboxCreateOptions {
+  mix?:ComponentMix;
   /** Override the Beat Box worklet module URL (bundlers / tests). */
   workletUrl?: string;
   /** Override the pulse worklet URL used by `np-original` (bundlers / tests). */
@@ -148,8 +152,10 @@ function createWorkletVoice(ctx: BaseAudioContext, info: BeatboxEngineInfo, init
   return {
     info,
     out: node,
+    setMix(m) {node.port.postMessage(targets(m));},
     update(s, when) {
       if (disposed) return;
+      if(s.shifting!==undefined) param("shifting").setValueAtTime(Number(s.shifting),when);
       if (s.rpm !== undefined) pRpm.setValueAtTime(clip(s.rpm, 0, 12000), when);
       if (s.throttle !== undefined) pThr.setValueAtTime(clip(s.throttle), when);
       if (s.speed !== undefined) pSpd.setValueAtTime(clip(s.speed, 0, 400), when);
@@ -212,7 +218,9 @@ export async function createBeatboxEngine(
     info.backend === 'np-pulse' ? createNpOriginalVoice(ctx, info, init) : createWorkletVoice(ctx, info, init, nextSeed());
 
   /** Wrap a voice in one gain stage (initial gain `g`) feeding the output. */
+  let mix=opts.mix;
   const mount = (voice: BeatboxVoice, g: number): Slot => {
+    if(mix) voice.setMix?.(mix);
     const stage = ctx.createGain();
     stage.gain.value = g;
     voice.out.connect(stage);
@@ -267,6 +275,7 @@ export async function createBeatboxEngine(
   };
 
   const eng: BeatboxEngine = {
+    setMix(m){mix=m;eachVoice(v=>v.setMix?.(m));},
     get id() { return cur.voice.info.id; },
     get info() { return cur.voice.info; },
     output,

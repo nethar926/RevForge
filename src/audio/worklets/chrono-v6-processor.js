@@ -256,10 +256,9 @@ class ChronoV6Processor extends AudioWorkletProcessor {
     const sr = this.sr;
     const s = this.s;
     const k = this.k;
-    const pv = (n) => parameters[n][0];
-    const tRpm = pv('rpm'), tThr = pv('throttle'), tLoad = pv('load'), tFire = pv('fire'), tComp = pv('comp');
-    const tSt = pv('starter'), tOv = pv('overrun'), tRasp = pv('rasp'), tLump = pv('lump'), tLevel = pv('level');
-    const rock = pv('rock'), settle = pv('settle'), tick = pv('tick');
+    const tRpm = parameters.rpm[0], tThr = parameters.throttle[0], tLoad = parameters.load[0], tFire = parameters.fire[0], tComp = parameters.comp[0];
+    const tSt = parameters.starter[0], tOv = parameters.overrun[0], tRasp = parameters.rasp[0], tLump = parameters.lump[0], tLevel = parameters.level[0];
+    const rock = parameters.rock[0], settle = parameters.settle[0], tick = parameters.tick[0];
     // Edges (k-rate is plenty: 2.7 ms)
     if (tSt > 0.5 && this.prevStarter <= 0.5) { this.clunkAge = 0; }
     this.prevStarter = tSt;

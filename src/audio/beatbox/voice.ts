@@ -22,7 +22,8 @@ export interface BeatboxVoice {
   readonly info: BeatboxEngineInfo;
   /** Voice output (not connected; the wrapper connects it into a fade stage). */
   readonly out: AudioNode;
-  update(state: { rpm?: number; throttle?: number; speed?: number }, when: number): void;
+  setMix?(mix:import("./components.ts").ComponentMix):void;
+  update(state: { shifting?:boolean; rpm?: number; throttle?: number; speed?: number }, when: number): void;
   setDrive(x: number, when: number): void;
   setTone(x: number, when: number): void;
   setPops(x: number, when: number): void;
