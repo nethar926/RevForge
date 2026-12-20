@@ -89,14 +89,17 @@ export default function PhoneLab(){
     }catch(e){if(!dead){stop.current?.();report(String(e))}}
   }
   return <main className="phone-lab">
-    <small>REVFORGE / SENSOR TEST</small>
-    <h1>Phone audio</h1>
-    <p>Standalone inline six. Choose Bluetooth in your phone’s audio settings. Keep this page visible.</p>
+    <small>REVFORGE / COMPANION</small>
+    <h1>Drive with your phone</h1>
+    {!active&&<a href="#/phone">Open standalone cockpit</a>}
+    <p>Use the full cockpit and engine library without a second screen. Select Bluetooth in your phone’s audio settings and keep the app visible.</p>
+    <h2>Sensor test</h2>
+    <p>Check your mount and motion response with the inline six.</p>
     <output>{stats}</output><p role="status">{status}</p>
     <button onClick={()=>active?stop.current?.():void start()}>{active?'Stop audio and sensors':'Start audio and sensors'}</button>
     {active&&<><button onClick={()=>{fusion.current.reset();report('Re-zeroing · keep still')}}>Re-zero mount</button>
       <button onClick={()=>void session.current?.resume()}>Resume audio</button></>}
     <p>Set up while parked. No car connection in this test. Location stays on this device.</p>
-    <a href="#/drive">Back to garage</a>
+    <a href="#/drive">Browser cockpit</a>
   </main>;
 }

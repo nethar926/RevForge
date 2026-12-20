@@ -39,6 +39,7 @@ import "./viewport.css";
 import { storageKey } from '../lib/storageKey';
 
 interface Props {
+  phone?:{enable:()=>Promise<void>;reset:()=>void;status:string;read:(now:number)=>import('../link/v1/telemetry').Sample|undefined};
   themes: ReturnType<typeof useThemes>;
   audio: ReturnType<typeof useAudioEngine>;
   gps: ReturnType<typeof useGeolocation>;
@@ -105,6 +106,7 @@ function Icon({
   );
 }
 export function ForgePage({
+  phone,
   themes,
   audio,
   gps,
@@ -126,7 +128,8 @@ export function ForgePage({
   const [scale,setScale]=useState(()=>{try{return Math.max(.65,Math.min(1.35,Number(localStorage.getItem(storageKey("revforge.hudScale"))??1)));}catch{return 1;}});
   const opacity = prefs.hudOpacity;
   useEffect(()=>{try{localStorage.setItem(storageKey("revforge.hudScale"),String(scale));}catch{/* session only */}},[scale]);
-  const [source, setSource] = useState<"demo" | "gps">(() => storedFlag("drivesynth.demo", true) ? "demo" : "gps");
+  const standalone=!!phone;
+  const [source, setSource] = useState<"demo" | "gps">(() => !phone && storedFlag("drivesynth.demo", true) ? "demo" : "gps");
   useEffect(()=>{onGpsEnabled(source==='gps');},[source,onGpsEnabled]);
   const [jitterEnabled,setJitterEnabled]=useState(()=>storedFlag("revforge.idleJitter",true));
   const [jitterAmount,setJitterAmount]=useState(()=>{try{return Math.max(0,Math.min(1,Number(localStorage.getItem(storageKey("revforge.idleJitterAmount"))??.25)));}catch{return .25;}});
@@ -166,10 +169,11 @@ export function ForgePage({
     pedal,
     brake,
     jitterEnabled?jitterAmount:0,
+    phone?.read,
   );
   const revReady = audio.running && source === "demo";
 
-  useEffect(() => {try {localStorage.setItem(storageKey("drivesynth.demo"),String(source==='demo'));localStorage.setItem(storageKey("drivesynth.motion"),String(motion));localStorage.setItem(storageKey("drivesynth.pauseShifts"),String(pauseShifts));localStorage.setItem(storageKey(MEDIA_BUTTONS_KEY),String(mediaButtons));}catch{/* preferences remain available this session */}},[source,motion,pauseShifts,mediaButtons]);
+  useEffect(() => {try {if(!standalone)localStorage.setItem(storageKey("drivesynth.demo"),String(source==='demo'));localStorage.setItem(storageKey("drivesynth.motion"),String(motion));localStorage.setItem(storageKey("drivesynth.pauseShifts"),String(pauseShifts));localStorage.setItem(storageKey(MEDIA_BUTTONS_KEY),String(mediaButtons));}catch{/* preferences remain available this session */}},[source,motion,pauseShifts,mediaButtons,standalone]);
   useEffect(() => {
     audio.setUpshiftSfxEnabled(prefs.upshiftSfx);
     audio.setLockSfxEnabled(prefs.ionTwinLockSfx);
@@ -257,6 +261,7 @@ export function ForgePage({
   useEffect(() => connectPackShell((a) => packShellRef.current(a)), []);
   useEffect(() => setPackShellState({ muted: prefs.masterMuted, engineName: audio.patchName ?? '' }), [prefs.masterMuted, audio.patchName]);
   const start = () => {
+    if(source==="gps")void phone?.enable();
     setIgnited(true);
     setMutedBeforeHide(false);
     media.arm();
@@ -393,6 +398,7 @@ export function ForgePage({
                 <FontPicker value={themes.fonts[themes.skinId]??{numbers:"default",labels:"default"}} onChange={value=>themes.setFont(themes.skinId,value)}/><label>Dashboard scale · {Math.round(scale*100)}%<input aria-label="Dashboard scale" type="range" min=".65" max="1.35" step=".01" value={scale} onChange={e=>setScale(Number(e.target.value))}/></label><label>Instrument opacity<input aria-label="Instrument opacity" type="range" min=".25" max="1" step=".01" value={opacity} onChange={e=>update({hudOpacity:Number(e.target.value)})}/></label><label>Volume<input aria-label="Master volume" type="range" min="0" max="1" step=".01" value={prefs.masterVolume} onChange={e=>update({masterVolume:Number(e.target.value)})}/></label><label>Mute<input aria-label="Mute" type="checkbox" checked={prefs.masterMuted} onChange={e=>update({masterMuted:e.target.checked})}/></label>
                 <label>Background audio<input aria-label="Background audio" type="checkbox" checked={audio.background} onChange={e=>audio.setBackgroundEnabled(e.target.checked)}/></label><TimeJumpCueSwitch on={timeJumpCue} onChange={setTimeJumpCue}/><p role="status">{audio.backgroundStatus} · Audio context: {audio.getDiag().contextState}</p><label>Demo mode<input aria-label="Demo mode" type="checkbox" checked={source==='demo'} onChange={e=>sourceChange(e.target.checked?'demo':'gps')}/></label>
                 <p className="forge-control-hint">Turn Demo off to use browser GPS. Location permission is required.</p>{source==='gps'&&<div role="status"><p>{gpsLabel} · {gps.accuracy===null?'No fix':`Accuracy ±${Math.round(gps.accuracy)} m`}</p><p>{gps.errorMessage}</p><button onClick={gps.start}>Retry GPS</button></div>}
+                {phone&&source==='gps'&&<><p role="status">{phone.status}</p><button disabled={gps.status!=='live'||gps.mph>.5} onClick={phone.reset}>Re-zero mount</button></>}
                 <label>Idle jitter<input aria-label="Idle jitter" type="checkbox" checked={jitterEnabled} onChange={e=>setJitterEnabled(e.target.checked)}/></label><label>Idle jitter intensity · {Math.round(jitterAmount*100)}%<input aria-label="Idle jitter intensity" type="range" min="0" max="1" step=".01" disabled={!jitterEnabled} value={jitterAmount} onChange={e=>setJitterAmount(Number(e.target.value))}/></label><p className="forge-control-hint">Adds subtle RPM wander at idle. Fades out as you accelerate.</p>
                 <label>Steering-wheel media buttons shift gears<input type="checkbox" checked={mediaButtons} onChange={e=>setMediaButtons(e.target.checked)}/></label>
                 <p className="forge-control-hint">While the engine runs, RevForge takes the media controls (Miniplayer and steering wheel). Shutdown hands them back to your music. Background playback and wheel events depend on the browser. If interrupted, tap Ignition to resume; touch shifting remains available.</p>

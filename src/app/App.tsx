@@ -1,4 +1,5 @@
 import {lazy,Suspense} from "react";
+const PhoneDrive=lazy(()=>import('../link/v1/PhoneDrive'));
 const PhoneLab=lazy(()=>import("../link/v1/PhoneLab"));
 import { useCallback, useEffect, useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
@@ -86,6 +87,19 @@ export default function App() {
   return (
     <Routes>
       <Route path="/link" element={<Suspense fallback={<p role="status">Loading sensors…</p>}><PhoneLab/></Suspense>}/>
+      <Route path="/phone" element={<Suspense fallback={<p role="status">Opening cockpit…</p>}>
+            <PhoneDrive
+              themes={themes}
+              audio={audio}
+              gps={gps}
+              prefs={prefs}
+              update={update}
+              onSelectEngine={onSelectEngine}
+              onSavePatch={onSavePatch}
+              onGpsEnabled={setGpsEnabled}
+              userPatches={userPatches}
+            />
+      </Suspense>}/>
       {["/", "/drive"].map((path) => (
         <Route
           key={path}

@@ -17,3 +17,7 @@ Use HTTPS and open #/link while parked. Select the phone audio route in the oper
 Telemetry v1 is a peer-only JSON array of version, sequence, speed in m/s, longitudinal and lateral acceleration in m/s², yaw in degrees/s, jerk in m/s³, pedal fraction and reverse bit. No coordinates or timestamps cross this boundary. Instantiate a new Receiver for every authenticated session. Use a local monotonic clock in milliseconds. Reject duplicates, mark loss after 350 ms and complete the blend back to the local car input by 1250 ms. The phone predictor stops after three seconds without fresh speed. WheelReader is an optional adapter interface.
 
 The separate reliable command type in control.ts specifies the intended session messages. The original Phone Link source must supply pairing, authenticated transport, validation and state ownership before commands can be enabled. No relay or discovery code is shipped by this module. Sensor accuracy, latency, hands-off reconnect and background behavior require device testing.
+
+## Standalone cockpit
+
+Open #/link and choose Open standalone cockpit, or launch #/phone directly. The phone starts in GPS mode without overwriting the browser demo preference. Ignition requests motion access. GPS drives the selected cockpit until the forward axis is calibrated, and takes over again if motion goes stale. In Tuner, re-zero the mount when stationary. Audio uses the operating system output. Keep the page visible. Tandem mode still requires the original pairing transport.
