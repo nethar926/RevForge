@@ -1,0 +1,20 @@
+name: Native audio build
+on:
+  push:
+    branches: [review/native-phone-audio]
+    paths: ['ios/**', '.github/workflows/native-check.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cc -std=c11 -Wall -Werror Motor.c Tests/render.c -o "$RUNNER_TEMP/check" && "$RUNNER_TEMP/check"
+      - run: xcodebuild -project RevForge.xcodeproj -scheme RevForge -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
