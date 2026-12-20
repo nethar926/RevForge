@@ -358,6 +358,11 @@ export function CarrierJetMount(props: PackHudProps) {
   // ?lamps=cw: Meghan's colour-check state (the five caution / warning caps lit), read once
   const forced = useMemo(() => (typeof location === 'undefined' ? null : forcedLamps(location.search)), []);
   const lamps = forced ?? lampStates({ ...lampIn, cleared });
+  const cautionTone = !forced && props.running && lamps.masterCaution;
+  useEffect(() => {
+    jetApi?.setWarning?.('masterCaution', cautionTone);
+    return () => {jetApi?.setWarning?.('masterCaution', false);};
+  }, [jetApi, cautionTone]);
   const onClearLamp = (id: LampId) => {
     const d = HV_LAMPS.find((x) => x.id === id);
     if (!lamps[id] || !d) return cold.announce(`${d?.spoken ?? id}: nothing to clear`);

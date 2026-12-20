@@ -1,4 +1,4 @@
-// Tomcat flight callouts: short spoken phrases (browser speechSynthesis — no recorded audio) or
+// Tomcat flight callouts: legacy phrase requests map to
 // original alert tones, plus the mechanical gear cues. Frontend detects the situation; this module
 // only decides HOW a requested callout is played: per-level mode, per-id cooldown, never stacked
 // (a warning cancels a playing caution; anything else arriving while an alert plays is dropped).
@@ -25,35 +25,9 @@ export const JET_VOICE = { volume: 0.6, pitch: 0.85, rate: 1, seconds: 1.6 };
 /** Per-id cooldown (s). Gear cues have a short one so a flapping gear flag never machine-guns. */
 export const JET_CALLOUT_COOLDOWN = { alert: 20, mechanical: 2 };
 
-/** Speak via the browser's speechSynthesis; false when unavailable / it throws. */
-export function speakPhrase(text, opts = {}) {
-  const ss = globalThis.speechSynthesis;
-  const U = globalThis.SpeechSynthesisUtterance;
-  if (!ss || typeof ss.speak !== 'function' || typeof U !== 'function') return false;
-  try {
-    ss.cancel(); // never stack with anything already queued
-    const u = new U(text);
-    u.volume = opts.volume ?? JET_VOICE.volume;
-    u.pitch = opts.pitch ?? JET_VOICE.pitch;
-    u.rate = opts.rate ?? JET_VOICE.rate;
-    if (opts.onend) {
-      u.onend = opts.onend;
-      u.onerror = opts.onend;
-    }
-    ss.speak(u);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function cancelSpeech() {
-  try {
-    globalThis.speechSynthesis?.cancel?.();
-  } catch {
-    /* ignore */
-  }
-}
+// Voice requests fall through to the procedural tone on this build.
+export function speakPhrase(){return false}
+export function cancelSpeech(){}
 
 /**
  * Callout arbiter. deps: { now(): seconds, tone(level) → { seconds, cancel() } | null,
@@ -138,7 +112,7 @@ export class FlightCallouts {
         this.active = { level, until: now + JET_VOICE.seconds, kind: 'voice', text };
         return 'voice';
       }
-      // no speechSynthesis → tone
+      // procedural tone fallback
     }
     const h = this.deps.tone(level);
     if (!h) return 'suppressed';

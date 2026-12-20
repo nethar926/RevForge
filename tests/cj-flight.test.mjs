@@ -121,7 +121,7 @@ test('AB speeds: default 80 / 77, configurable, legacy 75 / 72 compat path, laun
 
 /* ───────────── pure: callouts ───────────── */
 
-test('callouts: default modes (warning voice, caution tone), phrases, volume / pitch, gear mechanical', () => {
+test('callouts: default modes (warning voice, caution tone), procedural fallback even when browser speech is available, gear mechanical', () => {
   const log = mockSpeech();
   try {
     const { a, tones, mech, clock } = arbiter();
@@ -133,10 +133,9 @@ test('callouts: default modes (warning voice, caution tone), phrases, volume / p
     assert.equal(a.callout('overspeedCaution'), 'suppressed');
     assert.equal(log.spoken.length, 0);
     a.setHighSpeed(true);
-    assert.equal(a.callout('overspeedWarning'), 'voice', 'suppressed calls start no cooldown');
-    assert.equal(log.spoken.at(-1).text, 'Overspeed');
-    assert.ok(Math.abs(log.spoken.at(-1).volume - 0.6) < 1e-9);
-    assert.ok(log.spoken.at(-1).pitch < 1 && log.spoken.at(-1).pitch > 0.7, 'slightly low pitch');
+    assert.equal(a.callout('overspeedWarning'), 'tone', 'suppressed calls start no cooldown');
+    assert.equal(log.spoken.length,0);
+    assert.equal(tones.at(-1).level,'warning');
     clock.t += 5;
     assert.equal(a.callout('overspeedCaution'), 'tone', 'caution plays tone by default');
     assert.equal(tones.at(-1).level, 'caution');
@@ -144,8 +143,9 @@ test('callouts: default modes (warning voice, caution tone), phrases, volume / p
     a.setCautionVoice(true);
     assert.equal(a.callout('abUnarmed'), 'suppressed', 'AB UNARMED call defaults to silent');
     a.setAbUnarmedCall('voice');
-    assert.equal(a.callout('abUnarmed'), 'voice');
-    assert.equal(log.spoken.at(-1).text, 'Afterburner unarmed');
+    assert.equal(a.callout('abUnarmed'), 'tone');
+    assert.equal(log.spoken.length,0);
+    assert.equal(tones.at(-1).level,'caution');
     clock.t += 5;
     assert.equal(a.callout('gearUp'), 'mechanical');
     assert.equal(a.callout('gearDown'), 'mechanical');
@@ -205,18 +205,20 @@ test('callouts: never stacked — a warning cancels a playing caution; others wa
     const caution = tones.at(-1);
     clock.t += 0.2;
     assert.equal(a.callout('abUnarmed'), 'suppressed', 'caution while a caution plays');
-    assert.equal(a.callout('overspeedWarning'), 'voice', 'warning cuts in');
+    assert.equal(a.callout('overspeedWarning'), 'tone', 'warning cuts in');
     assert.equal(caution.cancelled, true, 'caution tone faded out');
     clock.t += 0.3;
     a.setCautionVoice(true);
-    assert.equal(a.callout('abUnarmed'), 'suppressed', 'no caution over a speaking warning');
-    // speaking caution is cancelled by a warning (speechSynthesis.cancel)
+    assert.equal(a.callout('abUnarmed'), 'suppressed', 'no caution over a warning tone');
+    // legacy voice requests follow the same cancellation rules
     clock.t += 30;
-    assert.equal(a.callout('abUnarmed'), 'voice');
-    const c0 = log.cancels;
+    assert.equal(a.callout('abUnarmed'), 'tone');
+    const previous = tones.at(-1);
     clock.t += 0.3;
-    assert.equal(a.callout('overspeedWarning'), 'voice');
-    assert.ok(log.cancels > c0, 'speech cancelled before the warning');
+    assert.equal(a.callout('overspeedWarning'), 'tone');
+    assert.ok(previous.cancelled);
+    assert.equal(log.cancels,0);
+    assert.equal(log.spoken.length,0);
     // alertTone: 'note' silent no-op
     const n = tones.length;
     clock.t += 30;

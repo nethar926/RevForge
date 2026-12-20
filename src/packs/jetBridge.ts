@@ -7,6 +7,7 @@
 import type { JetChecklist, JetCue, JetStartMode, JetSwitchFoley, JetSystem, JetSystemChange, JetSystemEntry, JetSystemsState, JetVariant } from '../audio/types.ts';
 
 export interface PackJetApi {
+  setWarning?(id:'masterCaution'|'stall', active:boolean):boolean;
   setJetColdStart(enabled: boolean): void;
   getJetColdStart(): boolean;
   setJetStartMode(mode: JetStartMode): void;

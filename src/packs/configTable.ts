@@ -117,8 +117,8 @@ export function buildConfig(spec: PackConfigSpec): Record<PageId, ConfigPage> {
   });
   const alerts: ConfigItem[] = [
     {
-      id: 'calls', group: 'ALERTS', label: 'CALLS', value: (c) => UP(c.prefs.calloutMode), note: 'Voice falls back to TTS, then tone',
-      aria: (c) => `Callouts, ${c.prefs.calloutMode}. Voice falls back to text to speech, then tone`, 
+      id: 'calls', group: 'ALERTS', label: 'CALLS', value: (c) => UP(c.prefs.calloutMode), note: 'Voice requests use a synthesized tone',
+      aria: (c) => `Callouts, ${c.prefs.calloutMode}. Voice requests use a synthesized tone`,
       effect: (c) => ({ type: 'prefs', partial: { calloutMode: cycle(['voice', 'tone', 'off'] as const, c.prefs.calloutMode) } }),
     },
     {
@@ -185,6 +185,7 @@ export function buildConfig(spec: PackConfigSpec): Record<PageId, ConfigPage> {
         { id: 'mute', group: 'AUDIO', label: 'MUTE', value: (c) => onOff(c.muted), on: (c) => c.muted, aria: (c) => `Mute, ${c.muted ? 'on' : 'off'}`, effect: () => ({ type: 'mute' }) },
         { id: 'vol', group: 'AUDIO', label: 'VOL', value: () => 'SYS', readOnly: 'Follows the system volume', aria: () => 'Volume follows the system volume' },
         { id: 'swSnd', group: 'AUDIO', label: 'SW SND', value: (c) => onOff(c.prefs.switchSound), on: (c) => c.prefs.switchSound, aria: (c) => `Switch sounds, ${c.prefs.switchSound ? 'on' : 'off'}`, effect: (c) => ({ type: 'prefs', partial: { switchSound: !c.prefs.switchSound } }) },
+        { id: 'warningTones', group: 'AUDIO', label: 'WARNING TONES', value: (c) => onOff(c.prefs.warningTones), on: (c) => c.prefs.warningTones, aria: (c) => `Warning tones, ${c.prefs.warningTones ? 'on' : 'off'}`, effect: (c) => ({ type: 'prefs', partial: { warningTones: !c.prefs.warningTones } }) },
         { id: 'autoLaunch', group: 'AUDIO', label: 'AUTO LAUNCH', value: (c) => onOff(c.prefs.autoLaunch), on: (c) => c.prefs.autoLaunch, aria: (c) => `Auto launch, ${c.prefs.autoLaunch ? 'on' : 'off'}`, effect: (c) => ({ type: 'prefs', partial: { autoLaunch: !c.prefs.autoLaunch } }) },
         { id: 'bkgnd', group: 'AUDIO', label: 'BKGND', needsUi: true, value: (c) => onOff(c.ui!.background), on: (c) => !!c.ui?.background, aria: (c) => `Background audio, ${c.ui!.background ? 'on' : 'off'}`, effect: (c) => ({ type: 'ui', partial: { background: !c.ui!.background } }) },
         ...alerts,
